@@ -5,8 +5,8 @@ This is a summary of the myHouse roadmap and the new architecture, starting from
 Main themes to address with the new architecture, in order of priority:
 1. **Robust installation/deployment**: new releases of a few of the 3rd party libraries and software myHouse is leveraging are not backward compatible (APScheduler, rtl433, etc.) causing installation issues. myHouse needs to be usable and consistent regardless the way dependencies evolve.
 2. **Run anywhere**: ability to run on different platforms, including cloud based providers with the ability to locate different myHouse services in different places (e.g. myHouse core in Google Cloud, the mysensors gateway in the local network)
-3. **Multi-tenancy**: ability to host multiple "houses" within the same myHouse instance with authentication/authorization mechanism
-4. **Refresh project look & feel**: facilitate collaboration provide more appealing contents
+3. **Multi-tenancy**: ability to host multiple "houses" within the same myHouse instance with authentication/authorization mechanisms
+4. **Refresh project look & feel**: facilitate collaboration and provide more appealing contents
 
 ## Robust installation/deployment
 
@@ -41,6 +41,10 @@ Multi-tenancy brings in additional requirements and specifically:
 Using a combination of micro-services and a message bus should facilitate addressing those requirements:
 * Services have to authenticate against the message bus with MQTT supporting different means of authentication. MQTT supports authentication (username/password, client_prefix, client certificate), confidentiality of data in motion (SSL) and ACLs to restrict visibility over the topics
 * Every house should have an ID/passphrase which has to be known by all the services to connect to the message bus
+
+## Refresh project look & feel
+
+Initiative to migrate the project to Guthub to facilitate and encourage collaboration and provide a more appealing website. 
 
 # Proposed Architecture
 
@@ -166,6 +170,21 @@ Tasks:
  - [ ] Determine if any change is required to the web ui (how to communicate with the db, using MQTT websocket? The traditional web api?)
 - [ ] Determine how core components communicate with the database (ideally through MQTT but what if multiple subsequent queries are required)
 - [ ] Some services (e.g. for using bluetooth speaker) require --net=host. Determine how communication goes with bridged services
+
+# Project migration
+
+The project is being migrated to GitHub.
+
+Tasks:
+ - [X] Create a project on Github
+ - [ ] Migrate the code
+ - [ ] Migrate existing tickets and forum topics
+- [ ] Add new docker repository
+- [ ] Use github pages for the new website (by adding a dedicated repository)
+ - [ ] Provide detailed instructions on how to collaborate
+ - [ ] Send announcement of the migration
+ - [ ] Update with the new link
+ - [ ] Add a placeholder to Sourceforce and shut down the services
 
 # Open issues/concerns
 - [ ] Weather distribute myHouse only as a docker container or also as a python application
