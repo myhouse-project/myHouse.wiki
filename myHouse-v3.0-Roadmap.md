@@ -181,6 +181,7 @@ Tasks:
  - [ ] Migrate existing tickets and forum topics
 - [ ] Add new docker repository
 - [ ] Use github pages for the new website (by adding a dedicated repository)
+- [ ] Evaluate if buying a dedicated domain
  - [ ] Provide detailed instructions on how to collaborate
  - [ ] Send announcement of the migration
  - [ ] Update with the new link
