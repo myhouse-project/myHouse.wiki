@@ -103,45 +103,6 @@ myHouse plugins which can run in independent containers:
 *  weatherchannel
 *  wunderground
 
-The following plugins requires some sort of setup before running: 
-* gpio (mode, pin pullup, callback)
-* messagebridge (serial/port)
-*  mqtt (broker)
-*  mysensors (serial/port/broker)
-* rtl_433 (cmd line)
-
-The following plugins requires some sort of sensor registration: 
-* gpio
-* messagebridge (filter, strip measure, queue when sleep)
-* mqtt (topic to subscribe)
-* mysensors (filter, queue when sleep)
-* rtl_433 (filter, custom search string)
-
-The following plugins does not require any setup/registration (stateless): 
-* ads1x15
-* bluetooth
-* command
-* csv
-* dht
-* ds18b20
-* earthquake
-* icloud
-* image
-* system
-* weatherchannel
-* wunderground
-
-The following plugins can send data out: 
-* command
-* gpio
-* messagebridge
-* mqtt
-* mysensors
-
-The following plugins need to persist data on disk: 
-* icloud (password)
-* mysensors (assigned IDs)
-
 Tasks:
 - [ ] Determine how to split the different components. For sure former plugins should be isolated in independent containers, core components be split or kept together 
 - [ ] Docker compose example file
@@ -225,6 +186,56 @@ Tasks:
  - [ ] Send announcement of the migration
  - [ ] Update with the new link
  - [ ] Add a placeholder to Sourceforce and shut down the services
+
+# Analysis
+
+## Micro service architecture
+First analysis outlines the need to find a balance between having too many micro service and enhanced flexibility. Apparently there is no need to split up myHouse core components in different containers while makes sense for the rest (e.g. output/input components so to allow having those on prem while core runs on cloud and plugins, so to allow on prem/cloud split and support multi tenancy).
+
+### Dependencies analysis
+The following plugins requires some sort of setup before running. Can be received on MQTT on a setup topic (those would need to know the house id to subscribe the right topic):
+* gpio (mode, pin pullup, callback)
+* messagebridge (serial/port)
+*  mqtt (broker)
+*  mysensors (serial/port/broker)
+* rtl_433 (cmd line)
+
+The following plugins requires some sort of sensor registration. Can be either kept as it is or they can push everything into MQTT and core applies the filter:
+* gpio (can be avoided)
+* messagebridge (filter, strip measure, queue when sleep)
+* mqtt (topic to subscribe)
+* mysensors (filter, queue when sleep)
+* rtl_433 (filter, custom search string)
+
+The following plugins does not require any setup/registration (stateless). Previously global settings for the plugin can be sent upon every request (e.g. api key)
+* ads1x15
+* bluetooth
+* command
+* csv
+* dht
+* ds18b20
+* earthquake
+* icloud
+* image
+* system
+* weatherchannel
+* wunderground
+
+The following plugins can send data out: 
+* command
+* gpio
+* messagebridge
+* mqtt
+* mysensors
+
+The following plugins need to persist data on disk (this has to be completely avoided): 
+* icloud (password)
+* mysensors (assigned IDs)
+
+Additionally most of the plugins use the formatter settings. This should be moved into core.
+
+All of the output notification components are already stateless (with the global settings to be sent upon each message).
+Input (audio and slack) requires instead setup information. Interaction with the oracle has to be refactored. Dependencies between input and output (e.g. usage of already established connections) has to be further evaluated.
 
 # Open issues/concerns
 - [ ] Weather distribute myHouse only as a docker container or also as a python application
