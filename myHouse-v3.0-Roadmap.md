@@ -237,6 +237,10 @@ Additionally most of the plugins use the formatter settings. This should be move
 All of the output notification components are already stateless (with the global settings to be sent upon each message).
 Input (audio and slack) requires instead setup information. Interaction with the oracle has to be refactored. Dependencies between input and output (e.g. usage of already established connections) has to be further evaluated.
 
+### Implementation
+
+Kind of a base docker image for implementing a plugin seems to be necessary so to hide complexity of MQTT communication and allow easier implementation of new plugins. To evaluate if the plugin code can be generated out of a python Class so that can be either run in the container or as a thread within core. To explore the possibility of providing some sort of abstract class.
+
 # Open issues/concerns
 - [ ] Weather distribute myHouse only as a docker container or also as a python application
 - [ ] How much time does it take to build all those images for multiple architectures
