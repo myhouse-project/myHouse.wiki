@@ -103,6 +103,12 @@ myHouse plugins which can run in independent containers:
 *  weatherchannel
 *  wunderground
 
+The following plugins requires some sort of setup before running: gpio (mode, pin pullup, callback), messagebridge (serial/port), mqtt (broker), mysensors (serial/port/broker), rtl_433 (cmd line)
+The following plugins requires some sort of sensor registration: gpio, messagebridge (filter, strip measure, queue when sleep), mqtt (topic to subscribe), mysensors (filter, queue when sleep), rtl_433 (filter, custom search string)
+The following plugins does not require any setup/registration: ads1x15, bluetooth, command, csv, dht, ds18b20, earthquake, icloud, image, system, weatherchannel, wunderground
+The following plugins can send data out: command, gpio, messagebridge, mqtt, mysensors
+The following plugins need to persist data on disk: icloud (can be avoided)
+
 Tasks:
 - [ ] Determine how to split the different components. For sure former plugins should be isolated in independent containers, core components be split or kept together 
 - [ ] Docker compose example file
@@ -177,10 +183,10 @@ The project is being migrated to GitHub.
 
 Tasks:
  - [X] Create a project on Github
- - [ ] Migrate the code
- - [ ] Migrate existing tickets and forum topics
-- [ ] Add new docker repository
-- [ ] Use github pages for the new website (by adding a dedicated repository)
+ - [X] Migrate the code
+ - [X] Migrate existing tickets and forum topics
+- [X] Add new docker repository
+- [X] Use github pages for the new website (by adding a dedicated repository)
 - [ ] Evaluate if buying a dedicated domain
  - [ ] Provide detailed instructions on how to collaborate
  - [ ] Send announcement of the migration
