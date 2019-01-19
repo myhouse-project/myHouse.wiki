@@ -267,14 +267,16 @@ Tasks:
 * core has zero knowledge about the plugins and their names, it just subscribes to the output of any plugin whose "sensors" is the recipient
   * This is big, allows adding a new plugin without any change to core code
   * Simplify each sensor configuration of the plugin which will be the same for all and in the format of the topic to map. E.g. sensor configuration is just `wunderground/temperature/Paris` which will be both used for the request (`myhouse/v1/1/core/sensors/wunderground/temperature/Paris`) and for mapping it back (response will be on `myhouse/v1/1/plugins/wunderground/sensors/temperature/Paris`)
+  * Any device already using MQTT does not require a plugin anymore (e.g. the former generic mqtt plugin, the mysensors mqtt gateway and even smart devices like sonoff can connect without any specific plugin, the user just has to map the topic into the configuration) 
 * Plugins have zero knowledge about the sensors configured in myHouse
   * No more registration required for push plugins, all the information have to be pushed to MQTT
   * core/sensors will be responsible for mapping the measure if there is a match for the topic in the configuration file
 * A service can serve one or multiple houses
   * Only difference is if subscribing to a specific `house_id` or to the wildcard `+`
   * Some services (e.g. wunderground) can serve multiple houses, others like mysensors is tied to a single house
-* Any service should inherit from a myHouseService class taking care of the most common routines so that can be either run in the container or as a thread. A myHousePlugin class inheriting from the myHouseService should be used as a starting point for implementing new plugins
-* Each service has a default name which can be customized before running it through environmental variables. This is especially useful for services not in the core scope:
+* Any service should inherit from a myHouse Service class taking care of the most common routines so that can be either run in the container or as a thread. A myHouse Plugin class inheriting from the myHouse Service should be used as a starting point for implementing new plugins
+  * To evaluate the scenario to have a main class going through an environment variable listing all the service to run on that container and starting all the threads. This could be a game changer since does not require different images for each plugin but the same image can run an arbitrary number of myHouse components!
+* Each service has a default name which can be customized before running it through environment variables. This is especially useful for services not in the core scope:
   * If there are multiple services with the same name, the request is executed multiple times (e.g. attaching multiple speakers)
   * If the there are different names for the same service, each one behaves like an instance with its own configuration (e.g. multiple mysensors gateways)
   * core has no knowledge of the name of the services, configuration drives it (e.g. topic to subscribe)
@@ -283,7 +285,7 @@ Tasks:
 * Each service has no knowledge about its configuration
   * subscribes `myhouse/v1/1/core/config/<service_name>` and does not start executing until a valid configuration is found
   * Allows to easily change configuration at runtime
-  * A very minimum set of information is required to startup (e.g. gateway ip - MQTT broker, authentication information) which can be passed as environmental variables
+  * A very minimum set of information is required to startup (e.g. gateway ip - MQTT broker, authentication information) which can be passed as environment variables
 * The dummy core/config service just reads out the configuration files from the filesystem and publishes them on MQTT with the same structure
   * Allows a service requiring a bootstrap configuration to subscribe its own configuration topic
   * Isolate configuration of multiple houses
