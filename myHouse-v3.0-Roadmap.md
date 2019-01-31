@@ -256,17 +256,17 @@ Tasks:
   * Allows interaction regardless where the service is located
   * Help with potential NAT issues
   * Allows async communication
-* Proposed topic naming convention is `myHouse/<api_version>/<house_id>/<scope>/<from_service>/[<to_service>]/[<request>]`
+* Proposed topic naming convention is `myHouse/<api_version>/<house_id>/<source_scope>/<source_service>/<to_scope>/<to_service>/[<request>]`
   * `house_id` can come either from a request (e.g. wunderground serving multiple house) or from the service configuration
   * `house_id` can help in setting ALCs on the topic based on the username
-  * `to_service` is optional and will not be there in case the request is intended to be broadcasted to multiple services
+  * This allows 1:1 communication between services without overlapping and without knowing if a service exists or not. for 1:n communication, destination can be set to "*"
 * Each service can publish only on its own topic and should subscribe other services' topics
   * this allows to 1:n communication - e.g. notification sent through different channels published once and different output services subscribing to the notification topic
   * potentially help for setting ACLs if needed
-  * E.g. core/sensors request temperature to plugins/wunderground publishes the request on `myhouse/v1/1/core/sensors/wunderground/temperature/Paris` and subscribe to `myhouse/v1/+/plugins/+/sensors/#` so to receive responses from all the plugins (wunderground had subscribed `myhouse/v1/+/core/sensors/wunderground/#` and will publish on `myhouse/v1/1/plugins/wunderground/sensors/temperature/Paris`)
+  * E.g. core/sensors request temperature to plugins/wunderground publishes the request on `myhouse/v1/1/core/sensors/plugin/wunderground/temperature/Paris` and subscribe to `myhouse/v1/+/plugins/+/core/sensors/#` so to receive responses from all the plugins (wunderground had subscribed `myhouse/v1/+/core/sensors/plugin/wunderground/#` and will publish on `myhouse/v1/1/plugins/wunderground/core/sensors/temperature/Paris`)
 * core has zero knowledge about the plugins and their names, it just subscribes to the output of any plugin whose "sensors" is the recipient
   * This is big, allows adding a new plugin without any change to core code
-  * Simplify each sensor configuration of the plugin which will be the same for all and in the format of the topic to map. E.g. sensor configuration is just `wunderground/temperature/Paris` which will be both used for the request (`myhouse/v1/1/core/sensors/wunderground/temperature/Paris`) and for mapping it back (response will be on `myhouse/v1/1/plugins/wunderground/sensors/temperature/Paris`)
+  * Simplify each sensor configuration of the plugin which will be the same for all and in the format of the topic to map. E.g. sensor configuration is just `plugin/wunderground/temperature/Paris` which will be both used for the request (`myhouse/v1/1/core/sensors/plugin/wunderground/temperature/Paris`) and for mapping it back (response will be on `myhouse/v1/1/plugins/wunderground/core/sensors/temperature/Paris`)
   * Any device already using MQTT does not require a plugin anymore (e.g. the former generic mqtt plugin, the mysensors mqtt gateway and even smart devices like sonoff can connect without any specific plugin, the user just has to map the topic into the configuration) 
 * Plugins have zero knowledge about the sensors configured in myHouse
   * No more registration required for push plugins, all the information have to be pushed to MQTT
@@ -274,16 +274,16 @@ Tasks:
 * A service can serve one or multiple houses
   * Only difference is if subscribing to a specific `house_id` or to the wildcard `+`
   * Some services (e.g. wunderground) can serve multiple houses, others like mysensors is tied to a single house
-* Any service should inherit from a myHouse Service class taking care of the most common routines so that can be either run in the container or as a thread. A myHouse Plugin class inheriting from the myHouse Service should be used as a starting point for implementing new plugins
-  * To evaluate the scenario to have a main class going through an environment variable listing all the service to run on that container and starting all the threads. This could be a game changer since does not require different images for each plugin but the same image can run an arbitrary number of myHouse components!
-* Each service has a default name which can be customized before running it through environment variables. This is especially useful for services not in the core scope:
+* Any service should inherit from a myHouse Service class taking care of the most common routines so that can be either run in the container or as a thread
+  * Which services are running which node is defined through environment variable listing all the service to run on that container and starting all the threads. This could be a game changer since does not require different images for each plugin but the same image can run an arbitrary number of myHouse components!
+* Each service has a default name which can be customized (aliasing) before running it through environment variables. This is especially useful for services not in the core scope:
   * If there are multiple services with the same name, the request is executed multiple times (e.g. attaching multiple speakers)
   * If the there are different names for the same service, each one behaves like an instance with its own configuration (e.g. multiple mysensors gateways)
   * core has no knowledge of the name of the services, configuration drives it (e.g. topic to subscribe)
 * Each service should publish basic statistics about its presence to facilitate service discovery and troubleshooting as well as logs
   * _ISSUE_: This is not necessarily linked to the house_id which can break up the principles above
 * Each service has no knowledge about its configuration
-  * subscribes `myhouse/v1/1/core/config/<service_name>` and does not start executing until a valid configuration is found
+  * subscribes to e.g. `myhouse/v1/1/core/config/<scope>/<service_name>` and does not start executing until a valid configuration is received
   * Allows to easily change configuration at runtime
   * A very minimum set of information is required to startup (e.g. gateway ip - MQTT broker, authentication information) which can be passed as environment variables
 * The dummy core/config service just reads out the configuration files from the filesystem and publishes them on MQTT with the same structure
@@ -293,15 +293,14 @@ Tasks:
   * _ISSUE_: the web ui should do the same and dynamically subscribe to subtree of the configuration topic to build the UI layout. This requires access to MQTT (websocket) in addition to the REST backend
   * _ISSUE_: to evaluate how to map arrays in the existing configuration file when the order matters like the UI layout (e.g. by adding a progressive number before the widget id)
   * _ISSUE_: in the current configuration not all the settings reside on the leaf (e.g. each module has module name, digest, etc.).
-* Because of the zero knowledge principle, both request and response payload on MQTT need a well defined structure especially when communicating with a plugin.
-  * Request can be a JSON with all the required information to be sent and this has to be in each sensor's configuration (e.g. for wunderground, in addition to the topic, the configuration also have latitude, longitude). This can potentially be a sort of global plugin configuration setting which is merged with the sensor specific setting so to avoid repeating the same information multiple times
+* Because of the zero knowledge principle, both request and response payload on MQTT need a well defined structure especially when communicating with a plugin. This is provided by a Message class which facilitate the communication and enforce the data structure
   * Response can be a JSON containing minimum the value. Can include a timestamp. If an array as to be returned multiple messages have to be published
 * MQTT naming convention of the `<request>` element should take into consideration:
   * Ability to map back a single sensor, it is like having all the sensor's plugin settings chained together (e.g. for messagebridge `PA/TEMP`, for mysensors `1/2/SET/V_TRIPPED`, for rtl_433 `Generic Sensor/TemperatureC`)
   * Everything which may change among requests goes into the payload
-* Plugins supporting output (e.g. mysensors, gpio, etc.) should subscribe to the `myHouse/v1/<house_id>/core/alerter/<service_name>` and `myHouse/v1/<house_id>/core/webserver/<service_name>` topic so to intercept output requests
-* Core components directly accessing the database should live together with the database (e.g. core and redis can live in different containers but on the same machine/network)
+* Plugins supporting output (e.g. mysensors, gpio, etc.) should subscribe at least to the `myHouse/v1/<house_id>/core/alerter/<scope>/<service_name>` and `myHouse/v1/<house_id>/core/webserver/<scope>/<service_name>` topics so to intercept output requests
+* The only service which can access the database will be core/db. Queries have to be submitted in the way services communicates, e.g. through MQTT 
 * Plugins cannot have local storage or db access
-* Pull plugins were using poll/parse and caching the result of poll in redis (to avoid calling the same action multiple times like an external API). This information has to be stored somewhere else (e.g. MQTT, variable, temp file)
+* Pull plugins were using poll/parse and caching the result of poll in redis (to avoid calling the same action multiple times like an external API). The same behaviour can be achieved with a Cache class (persistence in memory) 
 * Formatter has to take place into core
 
