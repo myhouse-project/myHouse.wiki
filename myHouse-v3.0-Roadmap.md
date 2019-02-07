@@ -249,24 +249,25 @@ Tasks:
 * A `service` is defined as functional unit (e.g. alerter, mysensors, etc.)
   * This may live or not in an independent container 
   * Each plugin is a service as well as each core components
-* A `scope` is defined as a group of services. The following scopes are identified: core, plugins, input, output (better names to be defined)
+* A `scope` is defined as a group of services. The following scopes are identified: core, plugins, input, output 
   * Each service belong to a scope (e.g. alerter belongs to core, mysensors belongs to plugins)
-* Scope and service names should drive the way both code and configuration files are organized
+* Scope and service names should drive the way both code and potentially configuration files are organized
 * Communication between services takes place through MQTT
   * Allows interaction regardless where the service is located
   * Help with potential NAT issues
   * Allows async communication
-* Proposed topic naming convention is `myHouse/<api_version>/<house_id>/<source_scope>/<source_service>/<to_scope>/<to_service>/[<request>]`
+* Proposed topic naming convention is `myHouse/<api_version>/<house_id>/<source_scope>/<source_service>/<to_scope>/<to_service>/<command>/[<request>]`
   * `house_id` can come either from a request (e.g. wunderground serving multiple house) or from the service configuration
   * `house_id` can help in setting ALCs on the topic based on the username
   * This allows 1:1 communication between services without overlapping and without knowing if a service exists or not. for 1:n communication, destination can be set to "*"
+  * `command` helps distinguishing among different requests in a structured way
 * Each service can publish only on its own topic and should subscribe other services' topics
   * this allows to 1:n communication - e.g. notification sent through different channels published once and different output services subscribing to the notification topic
   * potentially help for setting ACLs if needed
-  * E.g. core/sensors request temperature to plugins/wunderground publishes the request on `myhouse/v1/1/core/sensors/plugin/wunderground/temperature/Paris` and subscribe to `myhouse/v1/+/plugins/+/core/sensors/#` so to receive responses from all the plugins (wunderground had subscribed `myhouse/v1/+/core/sensors/plugin/wunderground/#` and will publish on `myhouse/v1/1/plugins/wunderground/core/sensors/temperature/Paris`)
+  * E.g. core/sensors request temperature to plugins/wunderground publishes the request on `myhouse/v1/1/core/sensors/plugin/wunderground/REQ/temperature/Paris` and subscribe to `myhouse/v1/+/plugins/+/core/sensors/#` so to receive responses from all the plugins (wunderground had subscribed `myhouse/v1/+/core/sensors/plugin/wunderground/#` and will publish on `myhouse/v1/1/plugins/wunderground/core/sensors/REQ/temperature/Paris`)
 * core has zero knowledge about the plugins and their names, it just subscribes to the output of any plugin whose "sensors" is the recipient
   * This is big, allows adding a new plugin without any change to core code
-  * Simplify each sensor configuration of the plugin which will be the same for all and in the format of the topic to map. E.g. sensor configuration is just `plugin/wunderground/temperature/Paris` which will be both used for the request (`myhouse/v1/1/core/sensors/plugin/wunderground/temperature/Paris`) and for mapping it back (response will be on `myhouse/v1/1/plugins/wunderground/core/sensors/temperature/Paris`)
+  * Simplify each sensor configuration of the plugin which will be the same for all and in the format of the topic to map. E.g. sensor configuration is just `plugin/wunderground` `temperature/Paris` which will be both used for the request (`myhouse/v1/1/core/sensors/plugin/wunderground/REQ/temperature/Paris`) and for mapping it back (response will be on `myhouse/v1/1/plugins/wunderground/core/sensors/REQ/temperature/Paris`)
   * Any device already using MQTT does not require a plugin anymore (e.g. the former generic mqtt plugin, the mysensors mqtt gateway and even smart devices like sonoff can connect without any specific plugin, the user just has to map the topic into the configuration) 
 * Plugins have zero knowledge about the sensors configured in myHouse
   * No more registration required for push plugins, all the information have to be pushed to MQTT
@@ -283,10 +284,9 @@ Tasks:
 * Each service should publish basic statistics about its presence to facilitate service discovery and troubleshooting as well as logs
   * _ISSUE_: This is not necessarily linked to the house_id which can break up the principles above
 * Each service has no knowledge about its configuration
-  * subscribes to e.g. `myhouse/v1/1/core/config/<scope>/<service_name>` and does not start executing until a valid configuration is received
+  * subscribes to e.g. `myhouse/v1/1/core/config/<scope>/<service_name>/CONF` and does not start executing until a valid configuration is received
   * Allows to easily change configuration at runtime
   * A very minimum set of information is required to startup (e.g. gateway ip - MQTT broker, authentication information) which can be passed as environment variables
-* The dummy core/config service just reads out the configuration files from the filesystem and publishes them on MQTT with the same structure
   * Allows a service requiring a bootstrap configuration to subscribe its own configuration topic
   * Isolate configuration of multiple houses
   * MQTT retain capability to be used to make the configuration always available regardless the order services start
@@ -304,3 +304,40 @@ Tasks:
 * Pull plugins were using poll/parse and caching the result of poll in redis (to avoid calling the same action multiple times like an external API). The same behaviour can be achieved with a Cache class (persistence in memory) 
 * Formatter has to take place into core
 
+## Configuration
+
+The dummy core/config service just reads out the configuration files from the filesystem and publishes them on MQTT with the same structure 
+  * subdirectories make up the topic structure
+  * configuration files are in a YAML format
+  * files beginning with dot (.) or without a .yml extension are ignored (allow to easily disable e.g. a rule or a sensor)
+  * filename will be the last part of the topic, with the extension removed
+  * Configuration is published under a CONF command. This prevents conflicts with e.g. core/logger
+  * Common configuration settings reside in the root of the `conf` directory
+  * Whenever possible settings of each service should be in a hierarchy similar to the code structure. E.g. configuration of core/sensors stored into `conf/core/sensors.yml`
+  * Multi-language is no more supported since not very useful and increasing complexity of the configuration file. The display_name data structure whenever used is now replaced by `name` (string). 
+
+## Sensors
+Settings of each sensor live in independent files under the `conf/sensors` directory (mapping with code structure revealed unrealistic). 
+  * There is no more the concept of module or group
+  * Sensor files can be organized in subdirectories if the user likes it (will be reflect in the topic structure and will act as sensor_id) 
+  * To simplify the configuration, each sensor has a `data_type`. This defines how to calculate hourly/daily statistics and retention policies (e.g. timeseries, single value, etc.)
+  * each sensor has a `data_format` which instruct on how to normalize the values and which suffix to add
+  * each sensor can map to a `service_name` and `service_request`, this is useful for connecting to a plugin. If `schedule` is defined, the provided request will be periodically sent to the specified service and the service response will be mapped back to the sensor once arrived (pull plugin). Without a schedule, responses will be still mapped back (push plugin which does not require to be polled for reporting a measure) 
+  * `schedule` takes any APScheduler settings, this is super flexible and allows the user to user interval, cron, etc. scheduling criteria
+  * series_id from the old configuration will be moved in the UI configuration
+
+## Rules
+Settings of each rule live in independent files under the `conf/rules` directory (mapping with code structure revealed unrealistic). 
+  * Rules files can be organized in subdirectories if the user likes it (will be reflect in the topic structure and will act as rule_id) 
+  * `schedule` takes any APScheduler settings, this is super flexible and allows the user to user interval, cron, etc. scheduling criteria
+  * the rule trigger if all the specified `conditions` evaluate to true
+  * Conditions are comparison of `constants` and `variables` (whose data is coming from a sensor)
+  * If just the sensor_id is referenced in the variable definition the most recent value will be returned (simplifying dramatically the syntax compared to previous version).  sensor_id can be prefixed with one of DISTANCE, TIMESTAMP, ELAPSED, COUNT which will transform the value before returning it (e.g. returning the elapsed time in minute since the value's timestamp). Accessing values in random position is also allowed by specifying negative positioning with -1 being the latest. E.g. `-2,-1 sensor_id` will return the last two values
+  * `actions` is a list of messages to be sent to MQTT in the format `<command> <recipient> <request> <value>`. To e.g. set a value to a sensor `SET core/sensors sensor_id 1`, to send a value through a plugin, `SEND plugin/gpio 22 1` (the latter doesn't need to be defined as a sensor anymore), to trigger another rule `RUN core/alerter lights_on`, to "run" a sensor (e.g. like as it had a schedule configured) `RUN core/sensors sensor_id`
+
+## Web UI
+  * To allow unprecedented interactivity with the backend, reuse existing logic and avoid to develop a complex proxy component, the UI will interact with the other components like all the other services, e.g. through MQTT via websocket. This entirely removed the need of a backend and the entire interface can run on a static html file (provided it can connect to the mqtt broker)
+  * Settings of each widget live in independent files under the `conf/widgets` directory so can be reused across the interface
+  * Widget files can be organized in subdirectories if the user likes it (will be reflect in the topic structure and will act as rule_id)
+  * Since the UI doesn't know how many widgets are there, a layout configuration file is needed mapping relationships between the different widgets their sizes, title. This file also contains the hierarchy of the former "section" and "modules". Once the user requests a specific page, the UI builds the associated widgets
+  * To simplify the configuration, new widgets will have a type (e.g. timeseries_summary, timeseries_timeline, actuator, etc.). Each type (defined in a configuration file the user doesn't need to access) will be like the old "layout" settings so combining different information to build the entire widget. This also includes the old series_id configuration
