@@ -316,11 +316,14 @@ The dummy core/config service just reads out the configuration files from the fi
   * Whenever possible settings of each service should be in a hierarchy similar to the code structure. E.g. configuration of core/sensors stored into `conf/core/sensors.yml`
   * Multi-language is no more supported since not very useful and increasing complexity of the configuration file. The display_name data structure whenever used is now replaced by `name` (string). 
 
+
 ## Sensors
 Settings of each sensor live in independent files under the `conf/sensors` directory (mapping with code structure revealed unrealistic). 
   * There is no more the concept of module or group
-  * Sensor files can be organized in subdirectories if the user likes it (will be reflect in the topic structure and will act as sensor_id) 
-  * To simplify the configuration, each sensor has a `data_type`. This defines how to calculate hourly/daily statistics and retention policies (e.g. timeseries, single value, etc.)
+  * Sensor files can be organized in subdirectories if the user likes it (will be reflect in the topic structure and will act as sensor_id) but this is not enforced
+  * To simplify the configuration, each sensor has a `data_type`. This defines how to calculate hourly/daily statistics and retention policies. The following data types ara available:
+    * `timeseries`: series of data points indexed in time order (e.g. temperatures registered regularly). Average, min and max values are automatically calculated for each hour (avg, min, max of the values) and day (avg, min and max of the hourly averages). Values and hourly summaries are retained for 5 days, daily summaries are kept forever.
+    * `single_value`: sensor intended to store a single value only (e.g. value of a switch, a target temperature to reach, etc.). The latest value only is retained  
   * each sensor has a `data_format` which instruct on how to normalize the values and which suffix to add
   * each sensor can map to a `service_name` and `service_request`, this is useful for connecting to a plugin. If `schedule` is defined, the provided request will be periodically sent to the specified service and the service response will be mapped back to the sensor once arrived (pull plugin). Without a schedule, responses will be still mapped back (push plugin which does not require to be polled for reporting a measure) 
   * `schedule` takes any APScheduler settings, this is super flexible and allows the user to user interval, cron, etc. scheduling criteria
@@ -336,8 +339,27 @@ Settings of each rule live in independent files under the `conf/rules` directory
   * `actions` is a list of messages to be sent to MQTT in the format `<command> <recipient> <request> <value>`. To e.g. set a value to a sensor `SET core/sensors sensor_id 1`, to send a value through a plugin, `SEND plugin/gpio 22 1` (the latter doesn't need to be defined as a sensor anymore), to trigger another rule `RUN core/alerter lights_on`, to "run" a sensor (e.g. like as it had a schedule configured) `RUN core/sensors sensor_id`
 
 ## Web UI
-  * To allow unprecedented interactivity with the backend, reuse existing logic and avoid to develop a complex proxy component, the UI will interact with the other components like all the other services, e.g. through MQTT via websocket. This entirely removed the need of a backend and the entire interface can run on a static html file (provided it can connect to the mqtt broker)
-  * Settings of each widget live in independent files under the `conf/widgets` directory so can be reused across the interface
-  * Widget files can be organized in subdirectories if the user likes it (will be reflect in the topic structure and will act as rule_id)
-  * Since the UI doesn't know how many widgets are there, a layout configuration file is needed mapping relationships between the different widgets their sizes, title. This file also contains the hierarchy of the former "section" and "modules". Once the user requests a specific page, the UI builds the associated widgets
-  * To simplify the configuration, new widgets will have a type (e.g. timeseries_summary, timeseries_timeline, actuator, etc.). Each type (defined in a configuration file the user doesn't need to access) will be like the old "layout" settings so combining different information to build the entire widget. This also includes the old series_id configuration
+To allow unprecedented interactivity with the backend, reuse existing logic and avoid to develop a complex proxy component, the UI will interact with the other components like all the other services, e.g. through MQTT via websocket. This entirely removed the need of a backend and the entire interface can run on a static html file (provided it can connect to the mqtt broker)
+  * The left-side menu is defined in `conf/menu.yml` and list the sections and items of the menu, mapping them to page_id and icon to use 
+  * Pages are defined in individual files in `conf/pages` and named as the page_id. Each file contains the layout of the page with rows and columns and for each entry a reference to a widget_id which will be added to that location. Size of the widget is also specified (between 1 and 12)
+  * Widgets are defined in individual files under the `conf/widgets` directory so can be reused across the interface. 
+  * To simplify the configuration, each widget has a type which will define both layout and basic functionalities. The following types are available:
+    * `timeseries_summary`: combine the latest value of the first sensor with a chart presenting minimum/maximum values for today and yesterday of all the sensors. Requires a sensor with timeseries data_type 
+    * `timeseries_timeline`: chart presenting a representation in a timeline of the values of a set of configured sensors. Hourly or daily measures can be presented, controlled by the `group_by` setting. Requires a sensor with timeseries data_type 
+    * `timeseries_min_max`: chart showing with minimum/maximum values for each period (hour/day). Requires a sensor with timeseries data_type 
+    * `timeseries_current`: box showing the latest value of a timeseries and when it was registered. Requires a sensor with timeseries data_type 
+    * `status`: for sensors storing a single, binary value shows a box with the current status (ON/OFF). Requires a sensor with single_value data_type 
+    * `control`: for sensors storing a single, binary value shows a box for setting the value of this sensor. Requires a sensor with single_value data_type. An optional `actions` array can be specified (similar to the rule's setting) for performing additional actions (e.g. interacting with a plugin)
+  * Clicking on an item of the menu will set the hashtag which will cause the given page to be loaded (meaning topic is subscribed, configuration is received, widget boxes are designed on the page). Each widget is then loaded (again, topic is subscribed to get the configuration) and based on the widget's type, requested content is placed on the column and db is queried for each required sensor's data. When the data arrives, this is eventually added to the widget. When changing page, all previously subscribed topic are unsubscribed and the new page is loaded (by subscribing to its topic)
+  * Given the stateless nature of the communication and the number of async communication taking place, an artificial session_id is generated when communicating to the db. The db will then copied back the session_id in its response to the service which now knows where the place information into.
+  * When the configuration is changed, the UI automatically updates without a refresh since had subscribed to the relevant topics.
+
+## Authentication/Authorization
+Each service connecting to MQTT has to know at least the gateway location and optionally how to authenticate against it. This means part of the authentication/authorization logic lives already outside myHouse. Despite there could be a scenario where the mqtt broker lives within the same container of myHouse, this cannot be a requirement, hence we have to assume this piece to be outside our control. 
+* Default should be no authentication and full access to everything so to convey the most common use case (user has deployed myHouse on prem and anonymous access is fine since within his closed network)
+* MQTT allows a number of options for both authentication (username/password, certificated based, client_id prefix), authorization (ACL for subscribing/publishing on topics) and communication security (SSL). myHouse will support them all but configuration will be out of scope since myHouse cannot likely access MQTT configuration files (user has to configure its mqtt broker based on his requirements, sample instructions will be provided)
+* End user's authentication (to be evaluated and confirmed) could follow the same principles since connecting in the same way. Having a different method would have requested an ad-hoc backend service wrapping both communications and authentication, building yet another authentication/authorization schema and keeping track of authenticated sessions so making things way more complex. 
+  * UI first tries to connect to the MQTT broker residing locally without authentication.
+  * If it fails (broker elsewhere? username/password required?) shows up a login page requesting the user gateway hostname, port, house_id, username, password. 
+  * A "Remember Me" functionality has to be made available to avoid the user to provide the same information every time
+  * Whereas MQTT ACLs can control which house a user can access, a light-weighted authorization schema has to be added to allow users to potentially access different pages/widgets. This can be controlled by a simple configuration file. To be evaluated how to get the MQTT username  
