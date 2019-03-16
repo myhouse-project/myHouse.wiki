@@ -264,13 +264,13 @@ Tasks:
 * Each module can publish only on its own topic and should subscribe other modules' topics
   * this allows to 1:n communication - e.g. notification sent through different channels published once and different output services subscribing to the notification topic
   * potentially help for setting ACLs if needed
-  * E.g. controller/sensors request temperature to service/wunderground publishes the request on `myhouse/v1/1/controller/sensors/service/wunderground/REQ/sensor_id` and subscribe to `myhouse/v1/+/service/+/controller/sensors/#` so to receive responses from all the plugins (wunderground had subscribed `myhouse/v1/+/controller/sensors/service/wunderground/#` and will publish on `myhouse/v1/1/service/wunderground/controller/sensors/REQ/sensor_id`)
+  * E.g. controller/hub request temperature to service/wunderground publishes the request on `myhouse/v1/1/controller/hub/service/wunderground/REQ/sensor_id` and subscribe to `myhouse/v1/+/service/+/controller/hub/#` so to receive responses from all the plugins (wunderground had subscribed `myhouse/v1/+/controller/hub/service/wunderground/#` and will publish on `myhouse/v1/1/service/wunderground/controller/hub/REQ/sensor_id`)
 * controller has zero knowledge about the services and their names, it just subscribes to the output of any service
   * This is big, allows adding a new service without any change to core code
   * Any device already using MQTT does not require a service anymore (e.g. the former generic mqtt plugin, the mysensors mqtt gateway and even smart devices like sonoff can connect without any specific service, the user just has to map the topic into the configuration) 
 * Services have zero knowledge about the sensors configured in myHouse
   * No more registration required for push plugins, all the information have to be pushed to MQTT
-  * controller/sensors will be responsible for mapping the measure if there is a match for the topic in the configuration file
+  * controller/hub will be responsible for mapping the measure if there is a match for the topic in the configuration file
 * Any module should inherit from a myHouse Module class taking care of the most common routines so that can be either run in the container or as a thread
   * Which modules are running which node is defined through environment variable listing all the modules to run on that container and starting all the threads. This could be a game changer since does not require different images for each module but the same image can run an arbitrary number of myHouse components!
 * Each module has a default name which can be customized (aliasing) before running it through environment variables. This is especially useful for services not in the controller scope:
@@ -323,7 +323,7 @@ Settings of each rule live in independent files under the `conf/rules` directory
   * the rule trigger if all the specified `conditions` evaluate to true
   * Conditions are comparison of `constants` and `variables` (whose data is coming from a sensor)
   * If just the sensor_id is referenced in the variable definition the most recent value will be returned (simplifying dramatically the syntax compared to previous version).  sensor_id can be prefixed with one of DISTANCE, TIMESTAMP, ELAPSED, COUNT which will transform the value before returning it (e.g. returning the elapsed time in minute since the value's timestamp). Accessing values in random position is also allowed by specifying negative positioning with -1 being the latest. E.g. `-2,-1 sensor_id` will return the last two values
-  * `actions` is a list of messages to be sent to MQTT in the format `<command> <recipient> <request> <value>`. To e.g. set a value to a sensor `SET controller/sensors sensor_id 1`, to trigger another rule `RUN controller/alerter lights_on`, to "run" a sensor (e.g. like as it had a schedule configured) `RUN controller/sensors sensor_id`
+  * `actions` is a list of messages to be sent to MQTT in the format `<command> <recipient> <request> <value>`. To e.g. set a value to a sensor `SET controller/hub sensor_id 1`, to trigger another rule `RUN controller/alerter lights_on`, to "run" a sensor (e.g. like as it had a schedule configured) `RUN controller/hub sensor_id`
 
 ## Web UI
 To allow unprecedented interactivity with the backend, reuse existing logic and avoid to develop a complex proxy component, the UI will interact with the other components like all the other services, e.g. through MQTT via websocket. This entirely removed the need of a backend and the entire interface can run on a static html file (provided it can connect to the mqtt broker)
