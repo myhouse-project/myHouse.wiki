@@ -1,4 +1,6 @@
-This is a summary of the myHouse roadmap and the new architecture, starting from the requirements and a high level design of the components. The content below is going to be updated as the discussion/development evolves.
+This is a summary of the myHouse roadmap and the new architecture, starting from the requirements and a high level design of the components. 
+
+**The below has been the basic concept of what myHouse evolved to, that is [eGeoffrey](https://www.egeoffrey.com)**
 
 # Requirements
 
